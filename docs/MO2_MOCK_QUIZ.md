@@ -2,7 +2,7 @@
 
 Run guide for the AnimoSpace quiz **"MOCKUP QUIZ - MO2 - Multi-tasking OS"**. It covers the four video test cases. For each one it gives the exact `config.txt`, the exact command flow, and the expected output. Each expected output has the quiz's own wording plus what our emulator prints.
 
-Q1 (source code link) and Q2 (PPT technical report) are uploads with no test run. The deck for Q2 is `MO4requirements\deliverables\CSOPESY-MO2-Group6-Technical-Report.pptx` (outside this repo).
+Q1 (source code link) and Q2 (PPT technical report) are uploads with no test run. The deck for Q2 is `MO2requirements\deliverables\CSOPESY-MO2-Group6-Technical-Report.pptx` (outside this repo).
 
 ---
 
