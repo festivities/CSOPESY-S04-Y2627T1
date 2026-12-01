@@ -22,6 +22,11 @@ std::string trim(const std::string& text)
 	return start == std::string::npos ? std::string() : text.substr(start, end - start + 1);
 }
 
+// true if size is a power of 2 between 64 and 65536 (memory sizes in bytes)
+bool isValidMemorySize(long long size) {
+	return size >= 64 && size <= 65536 && (size & (size - 1)) == 0;
+}
+
 // Helper to read a number from config text. Returns false if the text is not a number
 // https://en.cppreference.com/w/cpp/string/basic_string/stol
 static bool parseNumber(const std::string& text, long long& number) {
@@ -53,12 +58,16 @@ OperatingSystem::OperatingSystem() : marquee(30) {
 		{"exit", "Exit the program"},
 
 		{"initialize", "Initialize the operating system"},
-		{"screen -s <name>", "Create process <name> and open its screen"},
-		{"screen -r <name>", "Open the screen of running process <name>"},
+		{"screen -s <name> <memory>", "Create process <name> with <memory> bytes and open its screen"},
+		{"screen -c <name> [<memory>] \"<instructions>\"", "Create process <name> from <instructions> (separated by ;)"},
+		{"screen -r <name>", "Open the screen of process <name> (finished ones too)"},
 		{"screen -ls", "List running and finished processes"},
 		{"scheduler-start", "Start the scheduler"},
 		{"scheduler-stop", "Stop the scheduler"},
+		{"scheduler-test", "Alias of scheduler-start"},
 		{"report-util", "Report system utilization"},
+		{"process-smi", "Show CPU and memory usage"},
+		{"vmstat", "Show memory and CPU tick statistics"},
 
 		// MARQUEE CONTROL COMMANDS
 		{"start_marquee", "Start marquee text animation"},
@@ -125,11 +134,22 @@ void OperatingSystem::initialize() {
 			|| key == "max-ins"
 			|| key == "delays-per-exec"
 			|| key == "delay-per-exec"
-			|| key == "tick-ms";
+			|| key == "max-overall-mem"
+			|| key == "mem-per-frame"
+			|| key == "min-mem-per-proc"
+			|| key == "max-mem-per-proc";
 		if (!isNumericKey) continue;
 
+		// memory keys must be a power of 2 between 64 and 65536 (checked, not clamped)
+		const bool isMemoryKey = key == "max-overall-mem" || key == "mem-per-frame"
+			|| key == "min-mem-per-proc" || key == "max-mem-per-proc";
 		long long number = 0;
-		if (!parseNumber(value, number)) {
+		const bool isNumber = parseNumber(value, number);
+		if (isMemoryKey && !(isNumber && isValidMemorySize(number))) {
+			std::cout << "Error: " << key << " must be a power of 2 between 64 and 65536." << std::endl;
+			return;
+		}
+		if (!isNumber) {
 			std::cout << "Error: invalid value \"" << value
 				<< "\" for configuration key in config.txt." << std::endl;
 			return;
@@ -159,15 +179,28 @@ void OperatingSystem::initialize() {
 			cfg.delayPerExec = clampToRange(number, 0, maxConfigValue);
 			seenKeys.insert("delays-per-exec");
 		}
-		else if (key == "tick-ms") {
-			cfg.tickMs = clampToRange(number, 1, 1000);
+		else if (key == "max-overall-mem") {
+			cfg.maxOverallMem = static_cast<uint64_t>(number);
+			seenKeys.insert(key);
+		}
+		else if (key == "mem-per-frame") {
+			cfg.memPerFrame = static_cast<uint64_t>(number);
+			seenKeys.insert(key);
+		}
+		else if (key == "min-mem-per-proc") {
+			cfg.minMemPerProc = static_cast<uint64_t>(number);
+			seenKeys.insert(key);
+		}
+		else if (key == "max-mem-per-proc") {
+			cfg.maxMemPerProc = static_cast<uint64_t>(number);
 			seenKeys.insert(key);
 		}
 	}
 
 	const std::string requiredKeys[] = {
 		"num-cpu", "scheduler", "quantum-cycles", "batch-process-freq",
-		"min-ins", "max-ins", "delays-per-exec"
+		"min-ins", "max-ins", "delays-per-exec",
+		"max-overall-mem", "mem-per-frame", "min-mem-per-proc", "max-mem-per-proc"
 	};
 
 	// check all required keys present
@@ -190,6 +223,17 @@ void OperatingSystem::initialize() {
 		return;
 	}
 
+	// max-mem-per-proc can not be smaller than min-mem-per-proc
+	if (cfg.maxMemPerProc < cfg.minMemPerProc) {
+		cfg.maxMemPerProc = cfg.minMemPerProc;
+	}
+
+	// a frame can not be bigger than the whole physical memory
+	if (cfg.memPerFrame > cfg.maxOverallMem) {
+		std::cout << "Error: mem-per-frame can not be larger than max-overall-mem." << std::endl;
+		return;
+	}
+
 	// show the loaded values
 	std::cout << "num-cpu: " << cfg.numCpu << std::endl
 		<< "scheduler: " << cfg.scheduler << std::endl
@@ -198,16 +242,19 @@ void OperatingSystem::initialize() {
 		<< "min-ins: " << cfg.minIns << std::endl
 		<< "max-ins: " << cfg.maxIns << std::endl
 		<< "delay-per-exec: " << cfg.delayPerExec << std::endl
-		<< "tick-ms: " << cfg.tickMs << std::endl;
+		<< "max-overall-mem: " << cfg.maxOverallMem << std::endl
+		<< "mem-per-frame: " << cfg.memPerFrame << std::endl
+		<< "min-mem-per-proc: " << cfg.minMemPerProc << std::endl
+		<< "max-mem-per-proc: " << cfg.maxMemPerProc << std::endl;
 
 	// start the scheduler. It keeps running until the program exits
 	this->scheduler.start(cfg);
 	this->initialized = true;
 }
 
-// screen -s <name>: create a new process and open its screen
-void OperatingSystem::screenCreate(const std::string& name) {
-	std::shared_ptr<Process> proc = this->scheduler.addNamedProcess(name);
+// screen -s <name> <memory>: create a process with random instructions and open its screen
+void OperatingSystem::screenCreate(const std::string& name, uint64_t memorySize) {
+	std::shared_ptr<Process> proc = this->scheduler.addNamedProcess(name, memorySize, std::vector<Instruction>());
 	if (!proc) {
 		std::cout << "Process " << name << " already exists." << std::endl;
 		return;
@@ -215,11 +262,28 @@ void OperatingSystem::screenCreate(const std::string& name) {
 	this->processScreen(proc);
 }
 
-// screen -r <name>: open the screen of a process that has not finished
+// screen -c <name> [<memory>] "<instructions>": create a process with the given instructions.
+// stays in the main menu
+void OperatingSystem::screenCreateProgram(const std::string& name, uint64_t memorySize, const std::vector<Instruction>& instructions) {
+	std::shared_ptr<Process> proc = this->scheduler.addNamedProcess(name, memorySize, instructions);
+	if (!proc) {
+		std::cout << "Process " << name << " already exists." << std::endl;
+		return;
+	}
+	std::cout << "Process " << name << " created with " << memorySize << " bytes of memory." << std::endl;
+}
+
+// screen -r <name>: open the screen of a process (finished ones too). A process shut down
+// by a memory access violation prints why instead
 void OperatingSystem::screenAttach(const std::string& name) {
-	std::shared_ptr<Process> proc = this->scheduler.findAttachable(name);
+	std::shared_ptr<Process> proc = this->scheduler.findByName(name);
 	if (!proc) {
 		std::cout << "Process " << name << " not found." << std::endl;
+		return;
+	}
+	std::string violation = this->scheduler.violationText(proc);
+	if (!violation.empty()) {
+		std::cout << violation << std::endl;
 		return;
 	}
 	this->processScreen(proc);
@@ -295,6 +359,20 @@ void OperatingSystem::reportUtil() {
 
 	std::lock_guard<std::mutex> lk(Marquee::ConsoleMutex());
 	std::cout << "Report generated at " << std::filesystem::absolute("csopesy-log.txt").string() << "!" << std::endl;
+}
+
+// process-smi (main menu): cpu and memory usage
+void OperatingSystem::processSmi() {
+	std::string text = this->scheduler.processSmiSummary();
+	std::lock_guard<std::mutex> lk(Marquee::ConsoleMutex());
+	std::cout << text << std::flush;
+}
+
+// vmstat: memory and cpu tick counters
+void OperatingSystem::vmstat() {
+	std::string text = this->scheduler.vmstat();
+	std::lock_guard<std::mutex> lk(Marquee::ConsoleMutex());
+	std::cout << text << std::flush;
 }
 
 void OperatingSystem::clearScreen() const {

@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "MemoryManager.h"
 #include "Process.h"
 #include <atomic>
 #include <cstdint>
@@ -23,8 +24,12 @@ struct SchedulerConfig {
 	uint64_t minIns = 1000;
 	uint64_t maxIns = 2000;
 	uint64_t delayPerExec = 0;
-	// real time length of one CPU tick in milliseconds (optional key, not in the spec)
-	uint64_t tickMs = 10;
+	// physical memory size and frame size in bytes
+	uint64_t maxOverallMem = 16384;
+	uint64_t memPerFrame = 256;
+	// memory size range in bytes of the generated processes
+	uint64_t minMemPerProc = 1024;
+	uint64_t maxMemPerProc = 4096;
 };
 
 // tick based CPU scheduler. One thread runs a tick loop that drives every core.
@@ -41,6 +46,12 @@ private:
 	bool generating;
 	// number used for the next generated name (p01, p02, ...)
 	int nextNameNumber;
+	// core ticks with a process on the core (active) and without one (idle), for vmstat
+	uint64_t activeTicks;
+	uint64_t idleTicks;
+
+	// physical memory and the backing store (guarded by mtx)
+	MemoryManager memory;
 
 	// every process ever created (name lookup and ids)
 	std::vector<std::shared_ptr<Process>> all;
@@ -51,7 +62,7 @@ private:
 	std::vector<std::shared_ptr<Process>> cores;
 	// processes waiting for their wake-up tick (SLEEP)
 	std::vector<std::shared_ptr<Process>> sleeping;
-	// processes that finished, in completion order
+	// processes that finished or were shut down, in completion order
 	std::vector<std::shared_ptr<Process>> finished;
 
 	// guards everything above
@@ -67,7 +78,7 @@ private:
 	// tick loop (runs on schedulerThread)
 	void run();
 	// helpers that expect mtx to be held
-	std::shared_ptr<Process> makeProcess(const std::string& name);
+	std::shared_ptr<Process> makeProcess(const std::string& name, uint64_t memorySize, const std::vector<Instruction>& instructions);
 	std::shared_ptr<Process> findProcess(const std::string& name);
 	std::string nextAutoName();
 
@@ -94,13 +105,20 @@ public:
 	bool startGenerating();
 	bool stopGenerating();
 
-	// screen -s: nullptr if a process with this name is still running
-	std::shared_ptr<Process> addNamedProcess(const std::string& name);
-	// screen -r: nullptr if there is no such process or it finished
-	std::shared_ptr<Process> findAttachable(const std::string& name);
+	// screen -s and screen -c: nullptr if a process with this name is still running.
+	// no instructions means random instructions
+	std::shared_ptr<Process> addNamedProcess(const std::string& name, uint64_t memorySize, const std::vector<Instruction>& instructions);
+	// screen -r: newest process with this name, finished ones included (nullptr if there is none)
+	std::shared_ptr<Process> findByName(const std::string& name);
 
-	// text for process-smi
+	// text for process-smi (one process) and for the main menu process-smi
 	std::string processSmi(const std::shared_ptr<Process>& proc);
+	std::string processSmiSummary();
+	// screen -r: the access violation message, or "" if the process was not shut down
+	std::string violationText(const std::shared_ptr<Process>& proc);
+
+	// text for vmstat
+	std::string vmstat();
 
 	// text for screen -ls and report-util
 	std::string report();

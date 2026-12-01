@@ -7,13 +7,18 @@
 #include "Marquee.h"
 #include "Process.h"
 #include "Scheduler.h"
+#include <cstdint>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <map>
+#include <vector>
 
 // Helper to remove leading and trailing whitespace from string
 std::string trim(const std::string& text);
+
+// true if size is a power of 2 between 64 and 65536 (memory sizes in bytes)
+bool isValidMemorySize(long long size);
 
 class OperatingSystem {
 private:
@@ -37,11 +42,14 @@ public:
 
 	// Commands
 	void initialize();
-	void screenCreate(const std::string& name);
+	void screenCreate(const std::string& name, uint64_t memorySize);
+	void screenCreateProgram(const std::string& name, uint64_t memorySize, const std::vector<Instruction>& instructions);
 	void screenAttach(const std::string& name);
 	void schedulerStart();
 	void schedulerStop();
 	void reportUtil();
+	void processSmi();
+	void vmstat();
 	void clearScreen() const;
 	// exit handled in main
 
