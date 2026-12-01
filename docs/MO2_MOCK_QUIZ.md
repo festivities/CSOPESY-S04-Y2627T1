@@ -1,33 +1,5 @@
 # MO2 Mock Quiz – Test Case Guide (Q3 to Q6)
 
-Run guide for the AnimoSpace quiz **"MOCKUP QUIZ - MO2 - Multi-tasking OS"**. It covers the four video test cases. For each one it gives the exact `config.txt`, the exact command flow, and the expected output. Each expected output has the quiz's own wording plus what our emulator prints.
-
-Q1 (source code link) and Q2 (PPT technical report) are uploads with no test run. The deck for Q2 is `MO2requirements\deliverables\CSOPESY-MO2-Group6-Technical-Report.pptx` (outside this repo).
-
----
-
-## Video rules (from the quiz page, apply to every question)
-
-- **2 hours** to submit once the quiz starts (the countdown starts immediately). **5 attempts.**
-- Upload **MP4 only**. **480p minimum, 720p maximum.** **1 GB maximum.**
-- The video must be **one continuous take** (no cuts).
-- Make the IDE/console font **large enough to read** on video.
-- **Show `config.txt` being edited** (Visual Studio or Notepad++) to the question's parameters **before** building/running.
-- **Show yourself pressing Run/Debug** in the IDE. That starts the program.
-- While the program runs you may **not** open or change the source code, and you may **not** exit to change code. Only `config.txt` may change, and only before the run.
-- Not following the upload instructions invalidates the submission.
-
-### Recording checklist (every question)
-
-1. Start recording (480p–720p, MP4).
-2. Open `OsEmulator\config.txt` in Visual Studio or Notepad++, replace its contents with the question's config block, save. Keep it visible for a moment.
-3. Press **Run** (Local Windows Debugger / Ctrl+F5) on `OsEmulator.sln` (x64 Debug, working directory = the `OsEmulator` folder so `config.txt` is found).
-4. Type the commands in the order given below. Pause about 1 second after each output so it is readable.
-5. Stop recording. Don't exit the program mid-flow.
-
-> `config.txt` is read **once** by `initialize`. To change parameters, close the program, edit `config.txt`, and press Run again. In the video, that means a new take per question.
-> One CPU tick = 10 ms. `tick-ms` is no longer a config key.
-
 ---
 
 ## Q3 – Two processes, memory for only one (FCFS, constant swapping)
