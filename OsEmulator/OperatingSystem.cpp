@@ -405,7 +405,7 @@ void OperatingSystem::printMainMenu() const {
 	std::cout << "Valle, Jose Edgardo" << std::endl;
 	std::cout << "Biacora, Luis Gabriel" << std::endl << std::endl;
 	std::cout << "Version date:" << std::endl;
-	std::cout << "10/31/2026" << std::endl;
+	std::cout << "12/02/2026" << std::endl;
 }
 
 // Display commands
