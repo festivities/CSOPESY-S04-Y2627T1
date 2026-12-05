@@ -1,5 +1,7 @@
 # MO2 Mock Quiz – Test Case Guide (Q3 to Q6)
 
+To run these four checks against a Debug build from the repository root: `python OsEmulator/tests/mo2_cases.py OsEmulator/x64/Debug/OsEmulator.exe --mock`.
+
 ---
 
 ## Q3 – Two processes, memory for only one (FCFS, constant swapping)
@@ -150,8 +152,8 @@ Finished processes:
 root:\> vmstat
        32768 B total memory
        32768 B used memory
-           0 B active memory
-       32768 B inactive memory
+       32768 B active memory
+           0 B inactive memory
            0 B free memory
            1 active processes
          533 inactive processes
@@ -288,7 +290,7 @@ The step order reads as "wait 20 s, then 10 rounds of process-smi + vmstat every
 ### What our emulator shows
 
 - **No deadlock:** every command answers immediately, round after round.
-- `vmstat`: **4096 B used memory / 0 B free memory** every round. It can briefly show 64–128 B free at the exact moment a process finishes and frees its frames. *pages paged in / paged out* rise every round (thousands).
+- `vmstat`: typically **4096 B used memory / 0 B free memory**. A sample can briefly show free frames after a process finishes and before another page fault fills them. *pages paged in / paged out* rise every round (thousands).
 - `process-smi`: CPU-Util 100%, Memory Usage 4096B / 4096B, and the running processes with their frames (64–192 B each).
 - `screen -ls` (optional last step): hundreds of processes under *Finished processes* (100 instructions each finish in about a second).
 
@@ -328,7 +330,7 @@ In our 20-second run, paged-in went from about **2,100 → 20,700** across the 1
 | --- | --- |
 | `Please run "initialize" first.` | Type `initialize` before any other command. |
 | `Error: missing required configuration key ...` | `config.txt` is missing a key. Paste the whole config block. |
-| `Error: <key> must be a power of 2 between 64 and 65536.` | A memory value is not 64, 128, …, 65536. |
+| `Error: <key> must be a power of 2 between ...` | Use a power of 2 up to 65536: at least 64 for total memory and at least 2 for frames and batch process memory. |
 | `Error: config.txt not found.` | The working directory is not the `OsEmulator` folder. |
 | `invalid memory allocation` | The `screen -s` / `screen -c` size is not a power of 2 in [64, 65536]. |
 | `invalid command` | `screen -c` instructions are not in quotes, have 0 or more than 50 instructions, or contain a syntax error. |

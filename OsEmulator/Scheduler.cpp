@@ -84,7 +84,7 @@ std::shared_ptr<Process> Scheduler::addNamedProcess(const std::string& name, uin
 	// a name can be reused only after its process finished
 	std::shared_ptr<Process> existing = this->findProcess(name);
 	if (existing && !existing->isFinished()) return nullptr;
-	return this->makeProcess(name, memorySize, instructions);
+	return this->makeProcess(name, memorySize, instructions, false);
 }
 
 std::shared_ptr<Process> Scheduler::findByName(const std::string& name) {
@@ -153,7 +153,7 @@ std::string Scheduler::vmstat() {
 	uint64_t frameSize = this->memory.getFrameSize();
 	uint64_t total = this->memory.getTotalMemory();
 	uint64_t used = this->memory.getUsedFrames() * frameSize;
-	uint64_t active = this->memory.getActiveFrames() * frameSize;
+	uint64_t active = this->memory.getActiveFrames(this->tick) * frameSize;
 
 	// processes on a core, and unfinished processes that are not on a core
 	uint64_t onCore = 0;
@@ -207,7 +207,7 @@ void Scheduler::run() {
 				this->genCounter++;
 				if (this->genCounter % this->config.batchProcessFreq == 0) {
 					uint64_t memorySize = randomPowerOfTwo(this->config.minMemPerProc, this->config.maxMemPerProc);
-					this->makeProcess(this->nextAutoName(), memorySize, std::vector<Instruction>());
+					this->makeProcess(this->nextAutoName(), memorySize, std::vector<Instruction>(), true);
 				}
 			}
 
@@ -246,20 +246,21 @@ void Scheduler::run() {
 			}
 
 			// 4. every idle core (lowest id first) takes the next process in the ready queue.
-			// a core only gets a process while there are at least as many frames as busy cores,
-			// so every running process can always hold one frame
-			std::size_t busyCores = 0;
+			// Demand-paged jobs need at least one frame each; full-memory batch jobs run alone.
+			std::size_t availableFrames = this->memory.getNumFrames();
 			for (const std::shared_ptr<Process>& proc : this->cores) {
-				if (proc) busyCores++;
+				if (proc) availableFrames -= proc->needsExclusiveMemory() ? proc->getNumPages() : 1;
 			}
 			for (std::size_t i = 0; i < this->cores.size() && !this->readyQueue.empty(); i++) {
 				if (this->cores[i]) continue;
-				if (busyCores >= this->memory.getNumFrames()) break;
 				std::shared_ptr<Process> proc = this->readyQueue.front();
+				std::size_t needed = proc->needsExclusiveMemory() ? proc->getNumPages() : 1;
+				if (needed > availableFrames) break;
 				this->readyQueue.pop();
 				proc->enterCore(static_cast<int>(i));
+				if (proc->needsExclusiveMemory()) this->memory.loadProcess(*proc);
 				this->cores[i] = proc;
-				busyCores++;
+				availableFrames -= needed;
 			}
 
 			// 5. backing store changed: take its text now and write it below
@@ -287,20 +288,22 @@ void Scheduler::run() {
 
 // create a process with the next id and put it in the ready queue.
 // no instructions means random instructions (minIns / maxIns lines)
-std::shared_ptr<Process> Scheduler::makeProcess(const std::string& name, uint64_t memorySize, const std::vector<Instruction>& instructions) {
+std::shared_ptr<Process> Scheduler::makeProcess(const std::string& name, uint64_t memorySize, const std::vector<Instruction>& instructions, bool batch) {
 	int id = static_cast<int>(this->all.size()) + 1;
 	// pages needed to hold the memory size (rounded up)
 	std::size_t numPages = static_cast<std::size_t>((memorySize + this->memory.getFrameSize() - 1) / this->memory.getFrameSize());
 
 	std::shared_ptr<Process> proc;
 	if (instructions.empty()) {
-		proc = std::make_shared<Process>(name, id, this->config.minIns, this->config.maxIns, memorySize, numPages);
+		const bool exclusive = batch && numPages == this->memory.getNumFrames();
+		proc = std::make_shared<Process>(name, id, this->config.minIns, this->config.maxIns, memorySize, numPages, exclusive);
 	}
 	else {
 		proc = std::make_shared<Process>(name, id, instructions, memorySize, numPages);
 	}
 	this->all.push_back(proc);
-	this->readyQueue.push(proc);
+	// A batch job larger than RAM cannot be admitted; named processes still use virtual memory.
+	if (!batch || numPages <= this->memory.getNumFrames()) this->readyQueue.push(proc);
 	return proc;
 }
 

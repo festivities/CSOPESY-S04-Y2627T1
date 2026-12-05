@@ -22,9 +22,8 @@ std::string trim(const std::string& text)
 	return start == std::string::npos ? std::string() : text.substr(start, end - start + 1);
 }
 
-// true if size is a power of 2 between 64 and 65536 (memory sizes in bytes)
-bool isValidMemorySize(long long size) {
-	return size >= 64 && size <= 65536 && (size & (size - 1)) == 0;
+bool isValidMemorySize(long long size, long long minimum) {
+	return size >= minimum && size <= 65536 && (size & (size - 1)) == 0;
 }
 
 // Helper to read a number from config text. Returns false if the text is not a number
@@ -140,13 +139,14 @@ void OperatingSystem::initialize() {
 			|| key == "max-mem-per-proc";
 		if (!isNumericKey) continue;
 
-		// memory keys must be a power of 2 between 64 and 65536 (checked, not clamped)
+		// A frame or generated process can be as small as one 16-bit word.
 		const bool isMemoryKey = key == "max-overall-mem" || key == "mem-per-frame"
 			|| key == "min-mem-per-proc" || key == "max-mem-per-proc";
+		const long long minimumMemory = key == "max-overall-mem" ? 64 : 2;
 		long long number = 0;
 		const bool isNumber = parseNumber(value, number);
-		if (isMemoryKey && !(isNumber && isValidMemorySize(number))) {
-			std::cout << "Error: " << key << " must be a power of 2 between 64 and 65536." << std::endl;
+		if (isMemoryKey && !(isNumber && isValidMemorySize(number, minimumMemory))) {
+			std::cout << "Error: " << key << " must be a power of 2 between " << minimumMemory << " and 65536." << std::endl;
 			return;
 		}
 		if (!isNumber) {

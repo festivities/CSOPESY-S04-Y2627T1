@@ -60,6 +60,7 @@ private:
 	int core;
 	// virtual memory size in bytes
 	uint64_t memorySize;
+	bool exclusiveMemory = false;
 
 	// executed lines so far and the total number of lines the process will run
 	uint64_t executedLines;
@@ -108,7 +109,7 @@ private:
 
 public:
 	// constructor for random instructions (the instructions are made on the first run)
-	Process(const std::string& name, int id, uint64_t minIns, uint64_t maxIns, uint64_t memorySize, std::size_t numPages);
+	Process(const std::string& name, int id, uint64_t minIns, uint64_t maxIns, uint64_t memorySize, std::size_t numPages, bool exclusiveMemory);
 	// constructor for user instructions (screen -c)
 	Process(const std::string& name, int id, const std::vector<Instruction>& instructions, uint64_t memorySize, std::size_t numPages);
 
@@ -139,6 +140,7 @@ public:
 	std::size_t getResidentPages() const;
 	std::size_t getNumPages() const;
 	uint64_t getMemorySize() const;
+	bool needsExclusiveMemory() const;
 	bool isViolated() const;
 	// text for an access violation, e.g. "Process p01 shut down due to memory access violation error ..."
 	std::string violationMessage() const;

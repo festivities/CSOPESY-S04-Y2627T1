@@ -31,12 +31,12 @@ Program is a console OS emulator.
    - `quantum-cycles`: time slice per core for `rr`
    - `batch-process-freq`: CPU ticks between generated processes
    - `min-ins` / `max-ins`: range of lines per generated process
-   - `delay-per-exec` (or `delays-per-exec`): busy-wait ticks between instructions
+   - `delay-per-exec` (or `delays-per-exec`): CPU ticks per instruction (0 or 1 runs one instruction per tick)
    - `max-overall-mem`: size of the physical memory in bytes
    - `mem-per-frame`: size of one frame in bytes
    - `min-mem-per-proc` / `max-mem-per-proc`: range of the memory size in bytes of generated processes
 
-   The four memory keys must each be a power of 2 between 64 and 65536. `mem-per-frame` can not be larger than `max-overall-mem`. `max-mem-per-proc` can not be smaller than `min-mem-per-proc` (it is set to the same value). One CPU tick lasts 10 ms. Unknown keys (like the old `tick-ms`) are ignored.
+   All memory keys must be powers of 2 up to 65536 bytes. `max-overall-mem` must be at least 64 bytes; frames and generated processes may be as small as 2 bytes. `mem-per-frame` can not be larger than `max-overall-mem`. `max-mem-per-proc` can not be smaller than `min-mem-per-proc` (it is set to the same value). One CPU tick lasts 10 ms. Unknown keys (like the old `tick-ms`) are ignored.
 2. Commands:
    - `initialize`, `exit`, `clear`, `help`
    - `screen -s <name> <memory>`: create a process with random instructions and open its screen (`process-smi` shows it, `exit` goes back to the main menu)
@@ -100,10 +100,11 @@ Generated processes get random instructions that are not typed by the user. The 
 
 ### Memory model
 - The physical memory is `max-overall-mem` bytes, split into frames of `mem-per-frame` bytes. Each process has its own virtual memory of its own size (from `screen -s` or `screen -c`, or a random size between `min-mem-per-proc` and `max-mem-per-proc` for generated processes).
-- The first 64 bytes of a process are its symbol table. Variable slot `i` is at address `2 * i`, so up to 32 variables. Values are 16 bit, stored little endian. An undeclared variable reads as 0.
+- Up to the first 64 bytes of a process are its symbol table. Variable slot `i` is at address `2 * i`, so up to 32 variables, or fewer if the process is smaller. Values are 16 bit, stored little endian. An undeclared variable reads as 0.
 - `READ var address` and `WRITE address value` access 2 bytes at a hex address. Both bytes must be inside the process memory. Otherwise it is a memory access violation: the process is shut down at once (status `Terminated`) and `screen -r` shows the address.
 - Demand paging: a page is loaded into a frame the first time the process uses it (a page fault). When no frame is free, the frame is picked in this order: (1) the lowest free frame, (2) the oldest frame whose owner is not on a core, (3) the oldest frame of the same process or of a process with at least 2 frames, (4) the oldest frame overall. The old page of that frame is written to the backing store first.
-- Dispatch rule: a waiting process only gets a core while there are at least as many frames as busy cores, so every running process holds at least one frame. With 1 frame only one process runs.
+- Dispatch rule: reserve at least one frame per busy core. Batch jobs that need every frame load all their pages at dispatch and run alone; larger batch jobs remain inactive. Named processes still use demand paging even if their virtual memory exceeds RAM.
+- Active memory in `vmstat` counts resident pages of runnable processes, even between time slices. Resident pages of sleeping processes are inactive.
 - The backing store is written to `csopesy-backing-store.txt` in the working directory. It lists every page that is not in memory, with its non-zero words as `0x<address>=<value>`.
 
 

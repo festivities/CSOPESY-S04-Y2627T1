@@ -67,6 +67,7 @@ public:
 	uint8_t readByte(Process& proc, uint32_t address);
 	void writeByte(Process& proc, uint32_t address, uint8_t value);
 
+	void loadProcess(Process& proc);
 	// the process finished: free its frames and drop its pages from the backing store
 	void freeProcess(Process& proc);
 
@@ -75,7 +76,7 @@ public:
 	uint64_t getFrameSize() const;
 	std::size_t getNumFrames() const;
 	std::size_t getUsedFrames() const;
-	std::size_t getActiveFrames() const;
+	std::size_t getActiveFrames(uint64_t tick) const;
 	uint64_t getPagedIn() const;
 	uint64_t getPagedOut() const;
 

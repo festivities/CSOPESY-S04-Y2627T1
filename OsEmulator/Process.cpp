@@ -124,12 +124,13 @@ static Instruction randomSimple(uint64_t memorySize) {
 
 // Process implementation
 // process with random instructions. The instructions are made on the first run
-Process::Process(const std::string& name, int id, uint64_t minIns, uint64_t maxIns, uint64_t memorySize, std::size_t numPages) {
+Process::Process(const std::string& name, int id, uint64_t minIns, uint64_t maxIns, uint64_t memorySize, std::size_t numPages, bool exclusiveMemory) {
 	this->id = id;
 	this->name = name;
 	this->created = timeNow();
 	this->core = -1;
 	this->memorySize = memorySize;
+	this->exclusiveMemory = exclusiveMemory;
 
 	// pick how many lines this process will run
 	this->totalLines = randomBetween(minIns, maxIns);
@@ -197,7 +198,7 @@ void Process::generate(uint64_t remaining, int depth) {
 	}
 }
 
-// slot of a variable. The symbol table has 32 slots (2 bytes each in the first 64 bytes)
+// slot of a variable (2 bytes each, up to 64 bytes or the size of the process)
 bool Process::findOrDeclare(const std::string& name, int& slot, bool& isNew) {
 	std::map<std::string, int>::iterator found = this->symbols.find(name);
 	if (found != this->symbols.end()) {
@@ -205,7 +206,7 @@ bool Process::findOrDeclare(const std::string& name, int& slot, bool& isNew) {
 		isNew = false;
 		return true;
 	}
-	if (this->symbols.size() >= 32) return false;
+	if (this->symbols.size() >= std::min<uint64_t>(32, this->memorySize / 2)) return false;
 	slot = static_cast<int>(this->symbols.size());
 	this->symbols[name] = slot;
 	isNew = true;
@@ -284,7 +285,8 @@ TickResult Process::runTick(int cpu, uint64_t delay, uint64_t tick, MemoryManage
 	const Instruction& ins = this->instructions[this->pc];
 	this->pc++;
 	this->executedLines++;
-	this->delayLeft = delay;
+	// This instruction already used one tick of the configured interval.
+	this->delayLeft = delay > 0 ? delay - 1 : 0;
 
 	bool sleeping = false;
 	bool violation = false;
@@ -478,6 +480,10 @@ std::size_t Process::getNumPages() const {
 
 uint64_t Process::getMemorySize() const {
 	return this->memorySize;
+}
+
+bool Process::needsExclusiveMemory() const {
+	return this->exclusiveMemory;
 }
 
 bool Process::isViolated() const {

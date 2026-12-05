@@ -44,6 +44,13 @@ void MemoryManager::writeByte(Process& proc, uint32_t address, uint8_t value) {
 	this->physical[frame * this->frameSize + address % this->frameSize] = value;
 }
 
+// Admit a batch process that needs all of physical memory for its time slice.
+void MemoryManager::loadProcess(Process& proc) {
+	for (std::size_t page = 0; page < proc.getNumPages(); page++) {
+		this->loadPage(proc, page);
+	}
+}
+
 // the process is gone: its frames become free (nothing is written out) and its pages are dropped
 void MemoryManager::freeProcess(Process& proc) {
 	// free every frame that holds a page of proc
@@ -88,11 +95,11 @@ std::size_t MemoryManager::getUsedFrames() const {
 	return used;
 }
 
-// frames whose owner is on a core
-std::size_t MemoryManager::getActiveFrames() const {
+// Resident pages of runnable processes stay active across round-robin time slices.
+std::size_t MemoryManager::getActiveFrames(uint64_t tick) const {
 	std::size_t active = 0;
 	for (const Frame& frame : this->frames) {
-		if (frame.owner && frame.owner->getCore() >= 0) active++;
+		if (frame.owner && frame.owner->getWakeTick() <= tick) active++;
 	}
 	return active;
 }

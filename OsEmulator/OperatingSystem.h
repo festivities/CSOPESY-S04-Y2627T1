@@ -17,8 +17,8 @@
 // Helper to remove leading and trailing whitespace from string
 std::string trim(const std::string& text);
 
-// true if size is a power of 2 between 64 and 65536 (memory sizes in bytes)
-bool isValidMemorySize(long long size);
+// memory sizes are powers of 2 up to 65536 bytes; screen commands require at least 64
+bool isValidMemorySize(long long size, long long minimum = 64);
 
 class OperatingSystem {
 private:

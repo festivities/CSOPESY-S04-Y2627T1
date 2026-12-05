@@ -78,7 +78,7 @@ private:
 	// tick loop (runs on schedulerThread)
 	void run();
 	// helpers that expect mtx to be held
-	std::shared_ptr<Process> makeProcess(const std::string& name, uint64_t memorySize, const std::vector<Instruction>& instructions);
+	std::shared_ptr<Process> makeProcess(const std::string& name, uint64_t memorySize, const std::vector<Instruction>& instructions, bool batch);
 	std::shared_ptr<Process> findProcess(const std::string& name);
 	std::string nextAutoName();
 
