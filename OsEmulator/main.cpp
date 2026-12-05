@@ -4,14 +4,130 @@
 // and Marquee classes.
 //
 
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 #include "Marquee.h"
 #include "OperatingSystem.h"
+
+// memory size argument: a power of 2 between 64 and 65536. Returns 0 if it is not valid
+static uint64_t parseMemory(const std::string& text) {
+	try {
+		std::size_t parsed = 0;
+		long long size = std::stoll(text, &parsed);
+		if (parsed != text.size() || !isValidMemorySize(size)) return 0;
+		return static_cast<uint64_t>(size);
+	}
+	catch (const std::logic_error&) {
+		// not a number
+		return 0;
+	}
+}
+
+// screen -ls, screen -s <name> <memory>, screen -c <name> [<memory>] "<instructions>" and screen -r <name>
+static void handleScreen(OperatingSystem& os, const std::string& command) {
+	const std::string usage = "Usage: screen -s <name> <memory> | screen -c <name> [<memory>] \"<instructions>\" | screen -r <name> | screen -ls";
+
+	std::istringstream args(command.substr(6));
+	std::string flag;
+	args >> flag;
+	std::string name;
+	std::string extra;
+
+	if (flag == "-ls") {
+		// no more arguments
+		if (args >> extra) {
+			std::cout << usage << std::endl;
+		}
+		else {
+			os.screenList();
+		}
+	}
+	else if (flag == "-s") {
+		// exactly a name and a memory size
+		std::string memoryText;
+		if (!(args >> name >> memoryText) || (args >> extra)) {
+			std::cout << usage << std::endl;
+			return;
+		}
+		uint64_t memory = parseMemory(memoryText);
+		if (memory == 0) {
+			std::cout << "invalid memory allocation" << std::endl;
+			return;
+		}
+		os.screenCreate(name, memory);
+	}
+	else if (flag == "-r") {
+		// exactly one name
+		if (!(args >> name) || (args >> extra)) {
+			std::cout << usage << std::endl;
+			return;
+		}
+		os.screenAttach(name);
+	}
+	else if (flag == "-c") {
+		// name, then an optional memory token, then the instructions in double quotes
+		if (!(args >> name)) {
+			std::cout << usage << std::endl;
+			return;
+		}
+		std::string rest;
+		std::getline(args, rest);
+		rest = trim(rest);
+
+		std::string memoryText;
+		if (!rest.empty() && rest[0] != '"') {
+			// the memory token ends at the first space
+			std::size_t space = rest.find_first_of(" \t");
+			memoryText = rest.substr(0, space);
+			rest = space == std::string::npos ? std::string() : trim(rest.substr(space));
+		}
+
+		// the instructions must start and end with a double quote
+		if (rest.size() < 2 || rest.front() != '"' || rest.back() != '"') {
+			std::cout << "invalid command" << std::endl;
+			return;
+		}
+
+		// no memory given: the largest size
+		uint64_t memory = 65536;
+		if (!memoryText.empty()) {
+			memory = parseMemory(memoryText);
+			if (memory == 0) {
+				std::cout << "invalid memory allocation" << std::endl;
+				return;
+			}
+		}
+
+		// text between the outer quotes, with \" turned into "
+		std::string inner = rest.substr(1, rest.size() - 2);
+		std::string text;
+		for (std::size_t i = 0; i < inner.size(); i++) {
+			if (inner[i] == '\\' && i + 1 < inner.size() && inner[i + 1] == '"') {
+				text += '"';
+				i++;
+			}
+			else {
+				text += inner[i];
+			}
+		}
+
+		std::vector<Instruction> instructions;
+		if (!parseInstructions(text, instructions)) {
+			std::cout << "invalid command" << std::endl;
+			return;
+		}
+		os.screenCreateProgram(name, memory, instructions);
+	}
+	else {
+		std::cout << usage << std::endl;
+	}
+}
 
 int main() {
     OperatingSystem os;
@@ -50,32 +166,9 @@ int main() {
 			// read config.txt and start the operating system
 			os.initialize();
 		} else if (command == "screen" || command.starts_with("screen ")) {
-			// screen -ls, screen -s <name> or screen -r <name>
-			std::istringstream args(command.substr(6));
-			std::string flag;
-			std::string name;
-			std::string extra;
-			args >> flag >> name;
-
-			// -ls takes no name, -s and -r take exactly one name
-			bool validName = !name.empty()
-				&& name.find_first_of(" \t\v\r\n") == std::string::npos;
-			bool valid = (flag == "-ls" && name.empty())
-				|| ((flag == "-s" || flag == "-r") && validName && !(args >> extra));
-
-			if (!valid) {
-				std::cout << "Usage: screen -s <name> | screen -r <name> | screen -ls" << std::endl;
-			} else if (flag == "-ls") {
-				// list running and finished processes
-				os.screenList();
-			} else if (flag == "-s") {
-				// create a process and open its screen
-				os.screenCreate(name);
-			} else {
-				// open the screen of an existing process
-				os.screenAttach(name);
-			}
-		} else if (command == "scheduler-start") {
+			// screen -ls, -s, -c or -r
+			handleScreen(os, command);
+		} else if (command == "scheduler-start" || command == "scheduler-test") {
 			// start generating processes
 			os.schedulerStart();
 		} else if (command == "scheduler-stop") {
@@ -84,6 +177,14 @@ int main() {
 		} else if (command == "report-util") {
 			// report utilization
 			os.reportUtil();
+		}
+		else if (command == "process-smi") {
+			// cpu and memory usage
+			os.processSmi();
+		}
+		else if (command == "vmstat") {
+			// memory and cpu tick statistics
+			os.vmstat();
 		}
 		else if (command == "help") {
 			// display available commands

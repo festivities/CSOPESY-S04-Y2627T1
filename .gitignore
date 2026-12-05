@@ -42,3 +42,4 @@ vcpkg_installed/
 
 ## --- Emulator Report ---
 csopesy-log.txt
+csopesy-backing-store.txt

@@ -139,12 +139,14 @@
   <ItemGroup>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Marquee.cpp" />
+    <ClCompile Include="MemoryManager.cpp" />
     <ClCompile Include="OperatingSystem.cpp" />
     <ClCompile Include="Process.cpp" />
     <ClCompile Include="Scheduler.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Marquee.h" />
+    <ClInclude Include="MemoryManager.h" />
     <ClInclude Include="OperatingSystem.h" />
     <ClInclude Include="Process.h" />
     <ClInclude Include="Scheduler.h" />
